@@ -8,6 +8,9 @@ import {
 import {
   PrismaService,
 } from '../prisma/prisma.service';
+import {
+  PESOS_EVENTO_COMPORTAMIENTO,
+} from '../shared/popularidad/pesos-evento-comportamiento';
 
 interface ProductoPrediction {
   productoId: number;
@@ -32,18 +35,12 @@ interface CategoriaPrediction {
 @Injectable()
 export class PrediccionesService {
   private readonly eventWeights:
-    Record<
-      TipoEventoComportamiento,
-      number
-    > = {
-      PRODUCTO_VISTO: 1,
-      FAVORITO_AGREGADO: 4,
-      FAVORITO_ELIMINADO: -2,
-      BUSQUEDA_TEXTO: 1,
-      BUSQUEDA_VISUAL: 2,
-      RESULTADO_SELECCIONADO: 3,
-      CONTACTO_WHATSAPP: 6,
-    };
+    Readonly<
+      Record<
+        TipoEventoComportamiento,
+        number
+      >
+    > = PESOS_EVENTO_COMPORTAMIENTO;
 
   constructor(
     private readonly prisma:

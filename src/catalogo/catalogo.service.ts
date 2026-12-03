@@ -2,7 +2,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '../generated/prisma/client';
 import {
   EstadoProcesamientoImagen,
 } from '../generated/prisma/enums';
@@ -11,6 +10,11 @@ import {
   ProductoImagenesService,
 } from '../producto-imagenes/producto-imagenes.service';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  construirConsultaPaginaCatalogo,
+  construirConsultaTotalCatalogo,
+  type FiltrosCatalogo,
+} from './consultas/orden-catalogo';
 import { ConsultarCatalogoDto } from './dto/consultar-catalogo.dto';
 import { catalogoImagenSelect } from './selects/catalogo-imagen.select';
 
@@ -40,68 +44,58 @@ export class CatalogoService {
     const tiendaId =
       consultarCatalogoDto.tiendaId;
 
-    const where: Prisma.ProductoWhereInput = {
-      estado: true,
-      tienda: {
-        estado: true,
-      },
+    const filtros: FiltrosCatalogo = {
+      buscar: buscar || undefined,
+      categoria: categoria || undefined,
+      tiendaId,
     };
-
-    if (tiendaId !== undefined) {
-      where.tiendaId = tiendaId;
-    }
-
-    if (categoria) {
-      where.categoria = {
-        equals: categoria,
-        mode: 'insensitive',
-      };
-    }
-
-    if (buscar) {
-      where.OR = [
-        {
-          codigo: {
-            contains: buscar,
-            mode: 'insensitive',
-          },
-        },
-        {
-          nombre: {
-            contains: buscar,
-            mode: 'insensitive',
-          },
-        },
-        {
-          categoria: {
-            contains: buscar,
-            mode: 'insensitive',
-          },
-        },
-        {
-          descripcion: {
-            contains: buscar,
-            mode: 'insensitive',
-          },
-        },
-      ];
-    }
 
     const registrosAOmitir =
       (pagina - 1) * limite;
 
+    /*
+     * El orden predeterminado (disponibilidad,
+     * imagen, popularidad y fecha) se calcula en
+     * SQL antes de paginar. Ver orden-catalogo.ts.
+     */
     const [
-      total,
-      productos,
+      resultadoTotal,
+      idsPagina,
     ] = await this.prisma.$transaction([
-      this.prisma.producto.count({
-        where,
-      }),
+      this.prisma.$queryRaw<
+        { total: number }[]
+      >(
+        construirConsultaTotalCatalogo(
+          filtros,
+        ),
+      ),
 
-      this.prisma.producto.findMany({
-        where,
-        skip: registrosAOmitir,
-        take: limite,
+      this.prisma.$queryRaw<
+        { id: number }[]
+      >(
+        construirConsultaPaginaCatalogo(
+          filtros,
+          limite,
+          registrosAOmitir,
+        ),
+      ),
+    ]);
+
+    const total =
+      Number(resultadoTotal[0]?.total ?? 0);
+
+    const ids = idsPagina.map(
+      (registro) => registro.id,
+    );
+
+    const productosSinOrden = ids.length === 0
+      ? []
+      : await this.prisma.producto.findMany({
+        where: {
+          id: {
+            in: ids,
+          },
+        },
         select: {
           id: true,
           codigo: true,
@@ -143,11 +137,24 @@ export class CatalogoService {
             take: 1,
           },
         },
-        orderBy: {
-          fechaCreacion: 'desc',
-        },
-      }),
-    ]);
+      });
+
+    // findMany no conserva el orden de "in";
+    // se reordena según la consulta de la página.
+    const productoPorId = new Map(
+      productosSinOrden.map(
+        (producto) => [producto.id, producto],
+      ),
+    );
+
+    const productos = ids
+      .map((id) => productoPorId.get(id))
+      .filter(
+        (
+          producto,
+        ): producto is (typeof productosSinOrden)[number] =>
+          producto !== undefined,
+      );
 
     const totalPaginas =
       total === 0
