@@ -1,14 +1,18 @@
 import {
   Body,
   Controller,
+  HttpStatus,
   Post,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   ApiBearerAuth,
   ApiBadRequestResponse,
   ApiCreatedResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -48,6 +52,10 @@ export class EventosComportamientoController {
     description:
       'Evento registrado correctamente',
   })
+  @ApiOkResponse({
+    description:
+      'Vista duplicada dentro de 30 minutos: no se crea otro evento (registrado: false, duplicado: true)',
+  })
   @ApiBadRequestResponse({
     description:
       'El evento no tiene el contexto requerido',
@@ -56,18 +64,28 @@ export class EventosComportamientoController {
     description:
       'Se proporcionó un token inválido o expirado',
   })
-  registrar(
+  async registrar(
     @Body()
     registrarEventoDto:
       RegistrarEventoDto,
     @Req()
     request:
       OptionalAuthenticatedRequest,
+    @Res({ passthrough: true })
+    response: Response,
   ) {
-    return this.eventosService
-      .registrar(
+    const resultado =
+      await this.eventosService.registrar(
         registrarEventoDto,
         request.usuario?.sub,
       );
+
+    // Vista repetida dentro de la ventana: respuesta
+    // idempotente (200) sin crear otro evento.
+    if (resultado.duplicado) {
+      response.status(HttpStatus.OK);
+    }
+
+    return resultado;
   }
 }
