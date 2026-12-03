@@ -179,3 +179,59 @@ describe('ProductosService.createMany', () => {
     ]);
   });
 });
+
+describe('ProductosService.findAll', () => {
+  it('agrega vistas (PRODUCTO_VISTO) y contactos (CONTACTO_WHATSAPP) reales por producto', async () => {
+    const groupBy = jest.fn().mockResolvedValue([
+      { productoId: 1, tipo: 'PRODUCTO_VISTO', _count: { _all: 7 } },
+      { productoId: 1, tipo: 'CONTACTO_WHATSAPP', _count: { _all: 2 } },
+      { productoId: 2, tipo: 'PRODUCTO_VISTO', _count: { _all: 3 } },
+    ]);
+
+    const prisma = {
+      producto: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 1, codigo: 'A' },
+          { id: 2, codigo: 'B' },
+          { id: 3, codigo: 'C' },
+        ]),
+      },
+      eventoComportamiento: {
+        groupBy,
+      },
+    } as unknown as PrismaService;
+
+    const service = new ProductosService(
+      prisma,
+      {} as ImageStorage,
+    );
+
+    const productos = await service.findAll({
+      sub: 10,
+      rol: RolUsuario.COMERCIANTE,
+    } as JwtPayload);
+
+    expect(
+      productos.map(({ id, vistas, contactos }) => ({
+        id,
+        vistas,
+        contactos,
+      })),
+    ).toEqual([
+      { id: 1, vistas: 7, contactos: 2 },
+      { id: 2, vistas: 3, contactos: 0 },
+      { id: 3, vistas: 0, contactos: 0 },
+    ]);
+
+    expect(groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          productoId: { in: [1, 2, 3] },
+          tipo: {
+            in: ['PRODUCTO_VISTO', 'CONTACTO_WHATSAPP'],
+          },
+        },
+      }),
+    );
+  });
+});

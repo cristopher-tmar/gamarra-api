@@ -19,7 +19,10 @@ import { UpdateProductoDto } from './dto/update-producto.dto';
 import { ImageStorage } from '../producto-imagenes/interfaces/image-storage.interface';
 
 import type { JwtPayload } from '../auth/guards/jwt-auth.guard';
-import { RolUsuario } from '../generated/prisma/enums';
+import {
+  RolUsuario,
+  TipoEventoComportamiento,
+} from '../generated/prisma/enums';
 
 import { productoImagenSelect } from '../producto-imagenes/selects/producto-imagen.select';
 import { tiendaProductoSelect } from '../tiendas/selects/tienda-producto.select';
@@ -341,11 +344,18 @@ export class ProductosService {
     ];
   }
 
-  findAll(usuario: JwtPayload) {
+  /**
+   * Lista los productos del usuario con sus
+   * métricas reales de interés, calculadas desde
+   * EventoComportamiento:
+   *   - vistas: eventos PRODUCTO_VISTO.
+   *   - contactos: eventos CONTACTO_WHATSAPP.
+   */
+  async findAll(usuario: JwtPayload) {
     const esAdministrador =
       usuario.rol === RolUsuario.ADMINISTRADOR;
 
-    return this.prisma.producto.findMany({
+    const productos = await this.prisma.producto.findMany({
       where: esAdministrador
         ? undefined
         : {
@@ -376,6 +386,51 @@ export class ProductosService {
         id: 'desc',
       },
     });
+
+    if (productos.length === 0) {
+      return [];
+    }
+
+    const eventos =
+      await this.prisma.eventoComportamiento.groupBy({
+        by: ['productoId', 'tipo'],
+        where: {
+          productoId: {
+            in: productos.map((producto) => producto.id),
+          },
+          tipo: {
+            in: [
+              TipoEventoComportamiento.PRODUCTO_VISTO,
+              TipoEventoComportamiento.CONTACTO_WHATSAPP,
+            ],
+          },
+        },
+        _count: {
+          _all: true,
+        },
+      });
+
+    const contar = (
+      productoId: number,
+      tipo: TipoEventoComportamiento,
+    ) =>
+      eventos.find(
+        (evento) =>
+          evento.productoId === productoId &&
+          evento.tipo === tipo,
+      )?._count._all ?? 0;
+
+    return productos.map((producto) => ({
+      ...producto,
+      vistas: contar(
+        producto.id,
+        TipoEventoComportamiento.PRODUCTO_VISTO,
+      ),
+      contactos: contar(
+        producto.id,
+        TipoEventoComportamiento.CONTACTO_WHATSAPP,
+      ),
+    }));
   }
 
   async findOne(
