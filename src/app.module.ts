@@ -47,6 +47,9 @@ import {
 import {
   PrediccionesModule,
 } from './predicciones/predicciones.module';
+import {
+  AnaliticaVendedorModule,
+} from './analitica-vendedor/analitica-vendedor.module';
 
 @Module({
   imports: [
@@ -72,6 +75,7 @@ import {
     FavoritosModule,
     EventosComportamientoModule,
     PrediccionesModule,
+    AnaliticaVendedorModule,
   ],
   controllers: [
     AppController,
