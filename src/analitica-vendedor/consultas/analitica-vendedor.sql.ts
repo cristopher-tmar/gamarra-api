@@ -54,7 +54,7 @@ function inicioDiaUtc(fecha: string, zonaHoraria: string): Prisma.Sql {
 }
 
 /** Eventos del vendedor en [desde, hastaInclusive], solo de tipos atribuibles. */
-function eventosDelVendedor(
+export function eventosDelVendedor(
   usuarioId: number,
   desde: string,
   hastaInclusive: string,
@@ -76,7 +76,7 @@ function eventosDelVendedor(
  * el id del evento (no `*`) para que las filas
  * vacías de un LEFT JOIN valgan 0.
  */
-function conteos(
+export function conteos(
   columnaId: Prisma.Sql,
   columnaTipo: Prisma.Sql,
   condicion: Prisma.Sql,
